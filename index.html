@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mini Shop – GA4/GTM Practice</title>
+
+    <!-- 🔁 Paste your GTM HEAD snippet exactly here -->
+    <!-- Example: <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-XXXX');</script> -->
+
+    <style>
+      :root { --fg:#111; --bg:#fff; --muted:#666; --accent:#0a7; --border:#eaeaea; }
+      *{ box-sizing:border-box; }
+      body{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; color:var(--fg); background:var(--bg); }
+      header{ position:sticky; top:0; background:#fff; border-bottom:1px solid var(--border); padding:12px 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+      .brand{ font-weight:700; letter-spacing:0.3px; }
+      .cart-pill{ font-size:14px; padding:6px 10px; border:1px solid var(--border); border-radius:999px; }
+      main{ max-width:900px; margin:32px auto; padding:0 16px; }
+      .hero{ padding:16px; border:1px solid var(--border); border-radius:16px; }
+      .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; margin:20px 0; }
+      .card{ border:1px solid var(--border); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+      .card h3{ margin:0; font-size:18px; }
+      .price{ color:var(--accent); font-weight:700; }
+      button, .linklike{ cursor:pointer; border:1px solid var(--border); background:#fff; padding:10px 12px; border-radius:10px; font:inherit; }
+      button:hover, .linklike:hover{ border-color:#cfcfcf; }
+      .muted{ color:var(--muted); font-size:14px; }
+      form{ display:grid; gap:10px; max-width:420px; margin-top:16px; }
+      input, select{ padding:10px; border:1px solid var(--border); border-radius:10px; font:inherit; }
+      .row{ display:flex; gap:10px; }
+      footer{ border-top:1px solid var(--border); padding:24px 16px; text-align:center; color:var(--muted); margin-top:40px; }
+      .notice{ font-size:12px; color:var(--muted); }
+      .bar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    </style>
+
+    <script>
+      // Minimal dataLayer so events can push even without GTM present
+      window.dataLayer = window.dataLayer || [];
+
+      function pushDL(event, params={}){
+        const payload = Object.assign({ event }, params);
+        dataLayer.push(payload);
+        console.log("dataLayer →", payload);
+      }
+
+      // Simple cart state (client-side only for practice)
+      const cart = { items: [], total: 0 };
+
+      function addToCart(id, name, price){
+        cart.items.push({id, name, price});
+        cart.total = cart.items.reduce((s,i)=>s+i.price,0);
+        updateCartUI();
+        pushDL('add_to_cart', {
+          ecommerce: {
+            currency: 'INR',
+            value: price,
+            items: [{ item_id: id, item_name: name, price }]
+          }
+        });
+      }
+
+      function beginCheckout(){
+        pushDL('begin_checkout', {
+          ecommerce: {
+            currency: 'INR',
+            value: cart.total,
+            items: cart.items.map(i=>({ item_id: i.id, item_name: i.name, price: i.price }))
+          }
+        });
+        alert('Checkout started (demo)');
+      }
+
+      function mockPurchase(){
+        if(cart.items.length===0){ alert('Cart empty'); return; }
+        const orderId = 'ORD-' + Math.floor(Math.random()*1e6).toString().padStart(6,'0');
+        pushDL('purchase', {
+          ecommerce: {
+            transaction_id: orderId,
+            currency: 'INR',
+            value: cart.total,
+            items: cart.items.map(i=>({ item_id: i.id, item_name: i.name, price: i.price }))
+          }
+        });
+        alert('Purchase complete: '+orderId+' (demo)');
+        cart.items = []; cart.total = 0; updateCartUI();
+      }
+
+      function viewItem(id, name, price){
+        pushDL('view_item', {
+          ecommerce: { currency:'INR', value: price, items:[{ item_id:id, item_name:name, price }] }
+        });
+      }
+
+      function updateCartUI(){
+        const count = cart.items.length;
+        document.querySelector('#cart-count').textContent = String(count);
+        document.querySelector('#cart-total').textContent = '₹'+cart.total.toFixed(2);
+      }
+
+      function outbound(url){
+        pushDL('click_outbound', { link_url: url });
+        window.open(url, '_blank');
+      }
+
+      // Contact form
+      function submitContact(e){
+        e.preventDefault();
+        const form = e.target;
+        const name = form.name.value.trim();
+        const email = form.email.value.trim();
+        pushDL('contact_form_submit', { form_name: 'contact', user_name: name });
+        form.reset();
+        alert('Form submitted (demo)');
+      }
+
+      // Scroll depth tracking (25/50/75/100)
+      let fired = {};
+      window.addEventListener('scroll', ()=>{
+        const d = document.documentElement;
+        const percent = Math.round( (d.scrollTop / (d.scrollHeight - d.clientHeight)) * 100 );
+        [25,50,75,100].forEach(p=>{
+          if(percent>=p && !fired[p]){ fired[p]=true; pushDL('scroll_depth', { percent:p }); }
+        });
+      });
+
+      document.addEventListener('DOMContentLoaded',()=>{
+        pushDL('page_view');
+        updateCartUI();
+        // Mark buttons with data attributes for GTM click triggers
+        document.querySelectorAll('[data-gtm="cta"]').forEach(el=>{
+          el.addEventListener('click', ()=> pushDL('cta_click', { id: el.id || null, text: el.textContent.trim() }));
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <!-- 🔁 Paste your GTM BODY snippet exactly here (immediately after opening <body>) -->
+    <!-- Example: <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-XXXX" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript> -->
+
+    <header>
+      <div class="brand">Mini Shop</div>
+      <div class="bar">
+        <span class="cart-pill">Cart: <strong id="cart-count">0</strong> • <span id="cart-total">₹0.00</span></span>
+        <button id="btn-checkout" data-gtm="cta" onclick="beginCheckout()">Begin Checkout</button>
+        <button id="btn-purchase" data-gtm="cta" onclick="mockPurchase()">Mock Purchase</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Lightweight Demo Store</h1>
+        <p class="muted">No images • Simple HTML/CSS/JS • Perfect for GA4 & GTM event practice.</p>
+        <div class="bar">
+          <button id="btn-outbound" onclick="outbound('https://developer.chrome.com')">Visit Docs (Outbound)</button>
+          <button id="btn-scroll-cta" data-gtm="cta">I am a CTA</button>
+        </div>
+        <p class="notice">Tip: Inspect → Console to see <code>dataLayer</code> pushes in real time.</p>
+      </section>
+
+      <h2 style="margin-top:28px;">Products</h2>
+      <div class="grid">
+        <article class="card" data-sku="SKU-101">
+          <h3>Basic Plan</h3>
+          <p class="muted">Good for getting started.</p>
+          <div class="price">₹199</div>
+          <div class="bar">
+            <button onclick="viewItem('SKU-101','Basic Plan',199)">View</button>
+            <button onclick="addToCart('SKU-101','Basic Plan',199)">Add to Cart</button>
+          </div>
+        </article>
+
+        <article class="card" data-sku="SKU-202">
+          <h3>Pro Plan</h3>
+          <p class="muted">More features for pros.</p>
+          <div class="price">₹499</div>
+          <div class="bar">
+            <button onclick="viewItem('SKU-202','Pro Plan',499)">View</button>
+            <button onclick="addToCart('SKU-202','Pro Plan',499)">Add to Cart</button>
+          </div>
+        </article>
+
+        <article class="card" data-sku="SKU-303">
+          <h3>Enterprise</h3>
+          <p class="muted">For teams and scale.</p>
+          <div class="price">₹1,299</div>
+          <div class="bar">
+            <button onclick="viewItem('SKU-303','Enterprise',1299)">View</button>
+            <button onclick="addToCart('SKU-303','Enterprise',1299)">Add to Cart</button>
+          </div>
+        </article>
+      </div>
+
+      <h2>Contact</h2>
+      <p class="muted">Test a simple lead form event.</p>
+      <form onsubmit="submitContact(event)">
+        <div class="row">
+          <input name="name" placeholder="Your Name" required />
+          <input type="email" name="email" placeholder="Email" required />
+        </div>
+        <select name="topic" required>
+          <option value="">Choose a topic</option>
+          <option>Pricing</option>
+          <option>Support</option>
+          <option>Partnership</option>
+        </select>
+        <button type="submit">Submit</button>
+      </form>
+    </main>
+
+    <footer>
+      © <span id="year"></span> Mini Shop · For learning only
+    </footer>
+
+    <script>
+      // tiny util for year
+      document.getElementById('year').textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>
